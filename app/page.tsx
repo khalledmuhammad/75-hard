@@ -173,7 +173,11 @@ function PrayerRow({
 }
 
 // ─── Calendar day cell ────────────────────────────────────────────────────────
-function CalCell({ day, isToday }: { day: DayRecord; isToday: boolean }) {
+function CalCell({
+  day, isToday, isSelected, onClick,
+}: {
+  day: DayRecord; isToday: boolean; isSelected: boolean; onClick: () => void;
+}) {
   const pct = completionPercent(day);
   const done = isDayComplete(day);
   const color = done ? "#10b981" : pct > 0 ? "#f59e0b" : "#3a3a4a";
@@ -181,10 +185,11 @@ function CalCell({ day, isToday }: { day: DayRecord; isToday: boolean }) {
 
   return (
     <div
-      className="flex flex-col items-center gap-1 p-2 rounded-xl"
+      onClick={onClick}
+      className="flex flex-col items-center gap-1 p-2 rounded-xl cursor-pointer transition-all active:scale-90"
       style={{
-        background: isToday ? "#1a1a26" : "transparent",
-        border: isToday ? "1.5px solid #2a2a3a" : "1.5px solid transparent",
+        background: isSelected ? "#f59e0b20" : isToday ? "#1a1a26" : "transparent",
+        border: isSelected ? "1.5px solid #f59e0b" : isToday ? "1.5px solid #2a2a3a" : "1.5px solid transparent",
       }}
     >
       <span className="text-[10px]" style={{ color: "#6b7280" }}>
@@ -202,6 +207,7 @@ function CalCell({ day, isToday }: { day: DayRecord; isToday: boolean }) {
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function Home() {
+  const [selectedDate, setSelectedDate] = useState(todayKey());
   const [day, setDay] = useState<DayRecord>(emptyDay(todayKey()));
   const [allDays, setAllDays] = useState<DayRecord[]>([]);
   const [view, setView] = useState<"today" | "history">("today");
@@ -209,10 +215,16 @@ export default function Home() {
 
   useEffect(() => {
     setMounted(true);
-    const today = loadDay(todayKey());
-    setDay(today);
+    setDay(loadDay(selectedDate));
     setAllDays(loadAllDays());
-  }, []);
+  }, [selectedDate]);
+
+  function shiftDate(delta: number) {
+    const d = new Date(selectedDate + "T12:00:00");
+    d.setDate(d.getDate() + delta);
+    const next = d.toISOString().slice(0, 10);
+    if (next <= todayKey()) setSelectedDate(next);
+  }
 
   function update(patch: Partial<DayRecord>) {
     const next = { ...day, ...patch };
@@ -275,6 +287,50 @@ export default function Home() {
           </div>
         </div>
 
+        {/* Date navigation (shown in today view) */}
+        {view === "today" && (
+          <div className="flex items-center justify-between mb-5 px-1">
+            <button
+              onClick={() => shiftDate(-1)}
+              className="w-9 h-9 flex items-center justify-center rounded-xl transition-all active:scale-90"
+              style={{ background: "#1a1a26", color: "#9ca3af" }}
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <div className="text-center">
+              <p className="text-sm font-bold" style={{ color: "#f0f0f5" }}>
+                {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
+                  weekday: "long", month: "short", day: "numeric",
+                })}
+              </p>
+              {selectedDate !== todayKey() && (
+                <button
+                  onClick={() => setSelectedDate(todayKey())}
+                  className="text-xs mt-0.5 underline"
+                  style={{ color: "#f59e0b" }}
+                >
+                  Back to today
+                </button>
+              )}
+              {selectedDate === todayKey() && (
+                <span className="text-xs" style={{ color: "#6b7280" }}>Today</span>
+              )}
+            </div>
+            <button
+              onClick={() => shiftDate(1)}
+              className="w-9 h-9 flex items-center justify-center rounded-xl transition-all active:scale-90"
+              style={{
+                background: selectedDate < todayKey() ? "#1a1a26" : "#12121a",
+                color: selectedDate < todayKey() ? "#9ca3af" : "#3a3a4a",
+                cursor: selectedDate < todayKey() ? "pointer" : "not-allowed",
+              }}
+              disabled={selectedDate >= todayKey()}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        )}
+
         {/* Nav */}
         <div className="flex gap-2 mb-6 p-1 rounded-2xl" style={{ background: "#12121a" }}>
           {(["today", "history"] as const).map((v) => (
@@ -308,7 +364,7 @@ export default function Home() {
                     {pct}%
                   </span>
                   <span className="text-xs mt-0.5" style={{ color: "#6b7280" }}>
-                    today
+                    {selectedDate === todayKey() ? "today" : "that day"}
                   </span>
                 </div>
               </div>
@@ -441,9 +497,20 @@ export default function Home() {
               <div className="grid grid-cols-7 gap-1">
                 {calDays.map((date) => {
                   const record = allDays.find((d) => d.date === date) ?? emptyDay(date);
-                  return <CalCell key={date} day={record} isToday={date === todayKey()} />;
+                  return (
+                    <CalCell
+                      key={date}
+                      day={record}
+                      isToday={date === todayKey()}
+                      isSelected={date === selectedDate}
+                      onClick={() => { setSelectedDate(date); setView("today"); }}
+                    />
+                  );
                 })}
               </div>
+              <p className="text-xs mt-3 text-center" style={{ color: "#6b7280" }}>
+                Tap any day to edit it
+              </p>
             </div>
 
             {/* Stats */}
